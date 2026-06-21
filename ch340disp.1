@@ -1,0 +1,262 @@
+.TH CH340DISP 1 "June 2026" "ch340disp" "User Commands"
+.SH NAME
+ch340disp \- userspace driver for CH340-based USB display panels
+.SH SYNOPSIS
+.B ch340disp
+[\fIOPTIONS\fR]
+.I COMMAND
+[\fIARGS\fR]
+.SH DESCRIPTION
+.B ch340disp
+is a Linux userspace driver for the USB display panels sold as
+.I UsbPCMonitor
+(3.5\(dq, 5\(dq, 7\(dq) and
+.IR "Turing Smart Screen" .
+These panels contain a CH340 USB-UART bridge that presents as a
+.B /dev/ttyACM*
+device under the
+.B cdc_acm
+kernel driver.
+.PP
+The tool sends a proprietary 6-byte binary protocol over the serial link at
+115200\~baud with RTS/CTS flow control, followed by RGB565 little-endian pixel
+data for frame transfers.
+.PP
+On aarch64 and armv7 (NEON) targets the RGB888\(->RGB565 conversion uses ARM
+NEON SIMD intrinsics.
+A scalar fallback is used on all other architectures.
+.SH OPTIONS
+.TP
+.BI \-\-port " dev"
+Serial device to open.
+Default: the first
+.B /dev/ttyACM*
+device found.
+.TP
+.BI \-\-backend " tty" | usb
+I/O backend.
+.B tty
+(default) opens the device via termios.
+.B usb
+talks directly to the CH340 via libusb-1.0, bypassing
+.BR cdc_acm .
+The
+.B usb
+backend is only available when the binary was compiled with
+.BR HAVE_LIBUSB .
+.TP
+.BI \-\-brightness " 0\-100"
+Backlight level to apply when the display is opened.
+Default: 80.
+.TP
+.BI \-\-orient " 0\-3"
+Set display orientation on open.
+.RS
+.TP
+.B 0
+Portrait (default physical orientation)
+.TP
+.B 1
+Reverse portrait
+.TP
+.B 2
+Landscape
+.TP
+.B 3
+Reverse landscape
+.RE
+.IP
+If omitted, the orientation is not changed from whatever the panel currently
+has set.
+.TP
+.BI \-\-interval " secs"
+Refresh interval for
+.BR sysmon .
+Accepts fractional seconds.
+Default: 1.
+.TP
+.BI \-\-frames " n"
+Number of frames to push in
+.BR bench .
+Default: 10.
+.TP
+.B \-\-help
+Print a usage summary and exit.
+.SH COMMANDS
+.TP
+.B probe
+Send a HELLO query to the panel, print the detected model, native resolution,
+effective (post-rotation) resolution, orientation index, and active brightness.
+.TP
+.B sysmon
+Run a live system-monitor dashboard.
+The display is divided into a title bar (hostname and time) and five rows
+showing CPU usage, RAM usage, CPU temperature, disk usage (root filesystem),
+and network I/O rates.
+The CPU row shows per-core mini bars when more than one core is present.
+Runs until
+.B SIGINT
+or
+.BR SIGTERM ;
+clears the screen to black on exit.
+.TP
+.B bench
+End-to-end throughput benchmark.
+Renders a colour-stripe pattern and pushes
+.I \-\-frames
+full frames to the display, then prints total time, milliseconds per frame,
+frames per second, and effective megabytes per second.
+.TP
+.B bench\-encode
+RGB888\(->RGB565 encoding benchmark only.
+Does not open a display.
+Reports encode speed in MB/s and fps.
+Useful for comparing the NEON and scalar paths.
+.TP
+.BI "display " file.ppm
+Load a P6 (binary) PPM image and display it.
+If the image is larger than the panel in either dimension it is scaled down
+with nearest-neighbour interpolation to fit, centred on a black background.
+.TP
+.B test
+Display a seven-colour bar pattern for two seconds, then overlay a text
+screen showing the driver name, detected model, resolution, and NEON status
+for three seconds.
+.TP
+.B clear
+Fill the display with black and exit.
+.TP
+.BI "brightness " 0\-100
+Set the backlight level and exit.
+The
+.B \-\-brightness
+global option also sets brightness, but this command allows changing it
+without sending a frame.
+.SH HARDWARE
+The panels are identified by USB vendor and product ID:
+.PP
+.RS
+VID 0x1A86 / PID 0x5722
+.RE
+.PP
+A HELLO query (command byte 69, all coordinates zero) reads a 6-byte response
+that identifies the panel model:
+.PP
+.RS
+.TP
+.B {1,1,1,1,1,1}
+UsbPCMonitor 3.5\(dq \(em 320\(mu480
+.TP
+.B {2,2,2,2,2,2}
+UsbPCMonitor 5\(dq \(em 480\(mu800
+.TP
+.B {3,3,3,3,3,3}
+UsbPCMonitor 7\(dq \(em 600\(mu1024
+.TP
+.B (any other)
+Turing Smart Screen 3.5\(dq \(em 320\(mu480
+.RE
+.PP
+The serial string reported by the CH340 is
+.BR USB35INCHIPSV2 .
+.PP
+Command packets are 6 bytes encoding four 10-bit coordinates and a command
+byte:
+.PP
+.RS
+.nf
+b[0] = x >> 2
+b[1] = ((x & 3) << 6) | (y >> 4)
+b[2] = ((y & 15) << 4) | (ex >> 6)
+b[3] = ((ex & 63) << 2) | (ey >> 8)
+b[4] = ey & 0xFF
+b[5] = cmd
+.fi
+.RE
+.PP
+Pixel data follows the command packet immediately as RGB565 little-endian,
+2 bytes per pixel, row-major order.
+.SH PERFORMANCE
+The CH340 UART link is the sole bottleneck.
+.PP
+.RS
+.TP
+.B "UART ceiling (115200 baud, 8N1)"
+11.25 KB/s raw
+.TP
+.B "Full 320\(mu480 frame (RGB565)"
+307,200 bytes \(~= 300 KB
+.TP
+.B "Typical full-frame transfer"
+~5 s end-to-end
+.TP
+.B "RGB565 encode, NEON (aarch64)"
+~1185 MB/s
+.TP
+.B "RGB565 encode, scalar"
+~200 MB/s
+.RE
+.PP
+The NEON encoder processes a 320\(mu480 frame in under 1\~ms.
+The UART transfer is always the limiting factor.
+.SH EXAMPLES
+Probe the display:
+.PP
+.RS
+.B ch340disp probe
+.RE
+.PP
+Start the sysmon dashboard, refreshing every 2 seconds, in landscape mode:
+.PP
+.RS
+.B ch340disp \-\-orient 2 \-\-interval 2 sysmon
+.RE
+.PP
+Display an image using a specific port:
+.PP
+.RS
+.B ch340disp \-\-port /dev/ttyACM1 display photo.ppm
+.RE
+.PP
+Run an end-to-end benchmark for 20 frames:
+.PP
+.RS
+.B ch340disp \-\-frames 20 bench
+.RE
+.PP
+Measure encode throughput only (no display needed):
+.PP
+.RS
+.B ch340disp bench\-encode
+.RE
+.PP
+Set brightness to 50% and exit:
+.PP
+.RS
+.B ch340disp brightness 50
+.RE
+.SH FILES
+.TP
+.B /dev/ttyACM0
+Default device node for the CH340 panel.
+The
+.B cdc_acm
+kernel module must be loaded.
+Access typically requires membership of the
+.B dialout
+(Debian/Ubuntu) or
+.B tty
+(Fedora) group, or a custom udev rule.
+.SH SEE ALSO
+.BR cdc_acm (4),
+.BR termios (3)
+.SH BUGS
+Full-screen refresh is slow.
+At 115200\~baud, a 320\(mu480 frame takes approximately 5 seconds to transfer
+end-to-end.
+Larger panels (5\(dq, 7\(dq) are proportionally slower.
+Partial-region updates are not currently implemented; every
+.B sysmon
+or
+.B display
+operation sends the full frame.
