@@ -225,7 +225,10 @@ void usbmon_blit(usbmon_t *m, const canvas_t *c,
     free(rgb565_row);
 }
 
-void usbmon_display_canvas(usbmon_t *m, const canvas_t *c)
+void usbmon_display_canvas(usbmon_t *m, canvas_t *c)
 {
-    usbmon_blit(m, c, 0, 0, c->w, c->h, 0, 0, 8);
+    int x, y, w, h;
+    if (!canvas_get_dirty(c, &x, &y, &w, &h)) return;
+    usbmon_blit(m, c, x, y, w, h, x, y, 8);
+    canvas_clear_dirty(c);
 }

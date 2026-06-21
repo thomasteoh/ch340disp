@@ -1,2 +1,13 @@
-ch340disp
+# Build artifacts
 *.o
+ch340disp
+
+# Dead code — buddy feature removed
+buddy.c
+buddy.h
+buddy.o
+
+# Editor / OS
+*.swp
+*~
+.DS_Store

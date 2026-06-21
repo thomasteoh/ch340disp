@@ -2,10 +2,14 @@
 #include <stdint.h>
 
 /* Simple 2-D drawing surface backed by a flat RGB888 buffer.
- * Pixels are stored row-major, 3 bytes per pixel (R,G,B). */
+ * Pixels are stored row-major, 3 bytes per pixel (R,G,B).
+ * dirty_x1 < 0 means clean; otherwise dirty_{x1,y1,x2,y2} is the
+ * inclusive bounding box of all pixels written since the last clear. */
 typedef struct {
     uint8_t *buf;
     int      w, h;
+    int      dirty_x1, dirty_y1;
+    int      dirty_x2, dirty_y2;
 } canvas_t;
 
 typedef struct { uint8_t r, g, b; } rgb_t;
@@ -19,6 +23,12 @@ static inline rgb_t rgb_hex(uint32_t hex)
 /* Allocate / free a canvas */
 canvas_t *canvas_new(int w, int h);
 void      canvas_free(canvas_t *c);
+
+/* Dirty-region tracking.
+ * canvas_get_dirty returns 1 and fills x,y,w,h if any pixels are dirty;
+ * returns 0 if nothing has been drawn since the last clear. */
+void canvas_clear_dirty(canvas_t *c);
+int  canvas_get_dirty(canvas_t *c, int *x, int *y, int *w, int *h);
 
 /* Fill entire canvas */
 void canvas_fill(canvas_t *c, rgb_t col);

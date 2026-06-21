@@ -18,7 +18,7 @@ ifeq ($(LIBUSB),yes)
 endif
 
 SRCS = main.c protocol.c display.c canvas.c sysmon.c bench.c \
-       backend_tty.c backend_usb.c
+       backend_tty.c backend_usb.c module.c
 OBJS = $(SRCS:.c=.o)
 
 TARGET = ch340disp

@@ -43,8 +43,9 @@ void usbmon_blit(usbmon_t *m, const canvas_t *c,
                  int sx, int sy, int sw, int sh,
                  int dx, int dy, int chunk_rows);
 
-/* Convenience: blit the entire canvas to (0, 0) */
-void usbmon_display_canvas(usbmon_t *m, const canvas_t *c);
+/* Blit only the dirty region of the canvas and clear the dirty state.
+ * Returns without sending anything if nothing has changed. */
+void usbmon_display_canvas(usbmon_t *m, canvas_t *c);
 
 /* Effective width/height (post-rotation) */
 static inline void usbmon_size(const usbmon_t *m, uint16_t *w, uint16_t *h)

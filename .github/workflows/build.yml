@@ -1,0 +1,57 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  build-x86:
+    name: Compile check (x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: sudo apt-get install -y libusb-1.0-0-dev
+
+      - name: Build
+        run: make
+
+  build-aarch64:
+    name: Cross-compile (aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cross-compiler
+        run: sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Build
+        run: make CC=aarch64-linux-gnu-gcc
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: ch340disp-aarch64
+          path: ch340disp
+          if-no-files-found: error
+
+  release:
+    name: Create release
+    needs: [build-x86, build-aarch64]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ch340disp-aarch64
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ch340disp
+          generate_release_notes: true
