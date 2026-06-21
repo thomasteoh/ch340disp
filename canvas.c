@@ -85,7 +85,7 @@ int canvas_draw_char(canvas_t *c, int x, int y, char ch, rgb_t fg, rgb_t bg, int
     for (int row = 0; row < 8; row++) {
         uint8_t bits = glyph[row];
         for (int col = 0; col < 8; col++) {
-            rgb_t pix = (bits & (0x80 >> col)) ? fg : bg;
+            rgb_t pix = (bits & (1 << col)) ? fg : bg;
             if (scale == 1) {
                 int px = x + col, py = y + row;
                 if (px >= 0 && px < c->w && py >= 0 && py < c->h)
